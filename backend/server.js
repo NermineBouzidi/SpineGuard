@@ -1,6 +1,12 @@
-const express = require('express');
-const cors = require('cors');
-require('dotenv').config();
+import express from 'express';
+import cors from 'cors';
+import authRouter from './routes/routerAuth.js';
+import dotenv from 'dotenv';
+import connectDB from './config/mongodb.js';
+
+
+dotenv.config();
+connectDB();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -9,10 +15,13 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
+
 // Test route
 app.get('/', (req, res) => {
   res.json({ message: "Hello from backend!" });
 });
+app.use('/api/auth', authRouter);
+
 
 // Start server
 app.listen(PORT, () => {
