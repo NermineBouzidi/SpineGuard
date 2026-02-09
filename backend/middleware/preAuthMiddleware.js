@@ -4,10 +4,14 @@ import jwt from 'jsonwebtoken';
 dotenv.config(); // <-- Load .env variables here!
 
 export const preAuth = (req, res, next) => {
-  const token =
-    process.env.NODE_ENV === 'production'
-      ? req.cookies.preAuthToken
-      : req.cookies.preAuthToken || req.headers['x-preauth-token'];
+  // 1️⃣ Try Authorization header first
+  let token;
+  const authHeader = req.headers['authorization'] || req.headers['Authorization'];
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    token = authHeader.split(' ')[1]; // remove "Bearer " prefix
+  } else if (req.cookies && req.cookies.preAuthToken) {
+    token = req.cookies.preAuthToken; // fallback to cookie
+  }
 
   if (!token) {
     return res.status(401).json({ success: false, message: "Token missing" });

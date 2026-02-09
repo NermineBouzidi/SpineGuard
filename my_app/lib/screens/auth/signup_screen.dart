@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'verify_email_screen.dart';
+import '../../services/auth_service.dart';
+
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -17,6 +20,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   bool _isPasswordVisible = false;
   bool _isConfirmPasswordVisible = false;
+
+  final AuthService _authService = AuthService();
+
 
   @override
   void dispose() {
@@ -235,11 +241,41 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton(
-                        onPressed: () {
-                          if (_formKey.currentState!.validate()) {
-                            // Handle sign up
-                          }
-                        },
+                      onPressed: () async {
+  if (!_formKey.currentState!.validate()) return;
+
+  try {
+    final response = await _authService.register(
+      name: _nameController.text.trim(),
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    );
+
+    if (response["success"] == true) {
+      // ✅ Go to verify email screen
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => VerifyEmailScreen(
+            email: _emailController.text,
+            preAuthToken: response["preAuthToken"],
+            userId: response["userId"], // VERY IMPORTANT
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(response["message"])),
+      );
+    }
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Something went wrong")),
+    );
+  }
+},
+
+
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF8B5CF6),
                           shape: RoundedRectangleBorder(

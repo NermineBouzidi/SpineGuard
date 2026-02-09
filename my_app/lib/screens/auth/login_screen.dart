@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'signup_screen.dart';
 import '../main/main_screen.dart';
+import 'forgot_password_screen.dart';
+import 'verify_email_screen.dart';
+
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -213,7 +216,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: () {},
+                        onPressed: () {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const ForgotPasswordScreen(),
+    ),
+  );
+},
+
                         child: const Text(
                           'Forgot Password?',
                           style: TextStyle(
@@ -237,16 +248,25 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton(
-                      onPressed: () {
+                     onPressed: () {
   if (_formKey.currentState!.validate()) {
+    // TODO: Call your login API / Firebase auth
+    // If login successful but email not verified:
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (context) => const MainScreen(),
+        builder: (context) => const VerifyEmailScreen(email: 'user@example.com', preAuthToken: 'dummy_token', userId: 'dummy_user_id'),
       ),
     );
+
+    // If login successful and email verified:
+    // Navigator.pushReplacement(
+    //   context,
+    //   MaterialPageRoute(builder: (context) => const MainScreen()),
+    // );
   }
 },
+
 
 
                         style: ElevatedButton.styleFrom(
