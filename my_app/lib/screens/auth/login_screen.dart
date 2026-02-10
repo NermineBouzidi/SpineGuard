@@ -3,6 +3,7 @@ import 'signup_screen.dart';
 import '../main/main_screen.dart';
 import 'forgot_password_screen.dart';
 import 'verify_email_screen.dart';
+import '../../services/auth_service.dart';
 
 
 class LoginScreen extends StatefulWidget {
@@ -17,6 +18,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isPasswordVisible = false;
+  bool _isLoading = false;
+
 
   @override
   void dispose() {
@@ -248,24 +251,60 @@ class _LoginScreenState extends State<LoginScreen> {
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton(
-                     onPressed: () {
-  if (_formKey.currentState!.validate()) {
-    // TODO: Call your login API / Firebase auth
-    // If login successful but email not verified:
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const VerifyEmailScreen(email: 'user@example.com', preAuthToken: 'dummy_token', userId: 'dummy_user_id'),
-      ),
-    );
+                     onPressed: _isLoading
+    ? null
+    : () async {
+        if (!_formKey.currentState!.validate()) return;
 
-    // If login successful and email verified:
-    // Navigator.pushReplacement(
-    //   context,
-    //   MaterialPageRoute(builder: (context) => const MainScreen()),
-    // );
-  }
-},
+        setState(() => _isLoading = true);
+
+        try {
+          final response = await AuthService().login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text.trim(),
+          );
+
+          setState(() => _isLoading = false);
+
+          // ✅ LOGIN SUCCESS
+          if (response['success'] == true) {
+            final String token = response['token'];
+
+            // 👉 NEXT STEP: save token (we’ll do SharedPreferences next)
+
+            Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (_) => const MainScreen()),
+              (route) => false,
+            );
+          } 
+          // ❌ ACCOUNT NOT VERIFIED
+          else if (response['message'] == 'Account not verified') {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => VerifyEmailScreen(
+                  email: _emailController.text.trim(),
+                  userId: response['userId'],
+                  preAuthToken: '', // preAuthToken comes ONLY from signup
+                ),
+              ),
+            );
+          } 
+          // ❌ OTHER ERRORS
+          else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(response['message'])),
+            );
+          }
+        } catch (e) {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Something went wrong')),
+          );
+        }
+      },
+
 
 
 

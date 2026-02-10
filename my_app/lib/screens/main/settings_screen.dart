@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../widgets/bottom_nav.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -9,226 +8,131 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool darkMode = false;
   bool vibration = true;
 
-  // Simulated user profile
-  String name = "Nermine";
-  String email = "nermine@example.com";
-  int height = 170;
-  int weight = 60;
-  String goal = "Reduce back pain";
-
-  // Dialog controllers
-  bool showEditProfile = false;
-
-  // Temporary edit controllers
-  final _nameController = TextEditingController();
-  final _heightController = TextEditingController();
-  final _weightController = TextEditingController();
-  final _goalController = TextEditingController();
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController.text = name;
-    _heightController.text = height.toString();
-    _weightController.text = weight.toString();
-    _goalController.text = goal;
-  }
-
-  void _saveProfile() {
-    setState(() {
-      name = _nameController.text;
-      height = int.tryParse(_heightController.text) ?? height;
-      weight = int.tryParse(_weightController.text) ?? weight;
-      goal = _goalController.text;
-      showEditProfile = false;
-    });
-  }
-
-  void _logout() {
-    // Here you can call your auth logout logic
-    Navigator.pop(context);
-  }
+  String name = "amira";
+  String email = "bouzidinermine46@gmail.com";
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: ListView(
-                children: [
-                  const SizedBox(height: 20),
-                  Text(
-                    "Settings",
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.grey.shade900,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text("Settings"),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          _profileCard(),
+          const SizedBox(height: 24),
 
-                  // Profile Card
-                  Card(
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20)),
-                    elevation: 4,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 30,
-                                child: Text(
-                                  name[0].toUpperCase(),
-                                  style: const TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white),
-                                ),
-                                backgroundColor: Colors.purple,
-                              ),
-                              const SizedBox(width: 16),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    name,
-                                    style: const TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                  Text(
-                                    email,
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        color: Colors.grey.shade600),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                icon: const Icon(Icons.edit),
-                                onPressed: () {
-                                  setState(() {
-                                    showEditProfile = true;
-                                  });
-                                },
-                              )
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              _profileStat("Height", "$height cm"),
-                              _profileStat("Weight", "$weight kg"),
-                              _profileStat("Goal", goal),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+          _sectionTitle("Account"),
+          _settingsTile(
+            icon: Icons.person_outline,
+            title: "Edit Profile",
+            onTap: _openEditProfile,
+          ),
 
-                  const SizedBox(height: 30),
+          const SizedBox(height: 24),
+          _sectionTitle("Device"),
+          _settingsTile(
+            icon: Icons.tune,
+            title: "Calibration",
+            subtitle: "Calibrated",
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CalibrationScreen(),
+                ),
+              );
+            },
+          ),
 
-                  // Device Section
-                  _sectionTitle("Device"),
-                  _settingsButton(
-                      icon: Icons.bluetooth,
-                      label: "Calibration",
-                      subtitle: "Not calibrated",
-                      onTap: () {}),
-                  const SizedBox(height: 20),
+          const SizedBox(height: 24),
+          _sectionTitle("Notifications"),
+          _settingsTile(
+            icon: Icons.notifications_none,
+            title: "Notification Settings",
+            subtitle: "Manage alerts & reminders",
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const NotificationSettingsScreen(),
+                ),
+              );
+            },
+          ),
 
-                  // Notifications
-                  _sectionTitle("Notifications"),
-                  _settingsButton(
-                      icon: Icons.notifications,
-                      label: "Notification Settings",
-                      subtitle: "Manage alerts & reminders",
-                      onTap: () {}),
-                  const SizedBox(height: 20),
+          const SizedBox(height: 24),
+          _sectionTitle("Preferences"),
+          _switchTile(
+            icon: Icons.vibration,
+            title: "Vibration Alerts",
+            value: vibration,
+            onChanged: (val) => setState(() => vibration = val),
+          ),
 
-                  // Preferences
-                  _sectionTitle("Preferences"),
-                  _settingsSwitch(
-                      icon: Icons.dark_mode,
-                      label: "Dark Mode",
-                      value: darkMode,
-                      onChanged: (val) {
-                        setState(() {
-                          darkMode = val;
-                        });
-                      }),
-                  _settingsSwitch(
-                      icon: Icons.vibration,
-                      label: "Vibration Alerts",
-                      value: vibration,
-                      onChanged: (val) {
-                        setState(() {
-                          vibration = val;
-                        });
-                      }),
-                  const SizedBox(height: 30),
+          const SizedBox(height: 24),
+          _sectionTitle("Legal & Info"),
+          _settingsTile(
+            icon: Icons.privacy_tip_outlined,
+            title: "Privacy Policy",
+            onTap: () {},
+          ),
 
-                  // Logout
-                  ElevatedButton.icon(
-                    onPressed: _logout,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.redAccent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                    ),
-                    icon: const Icon(Icons.logout),
-                    label: const Text("Log Out"),
-                  ),
-                  const SizedBox(height: 20),
-                  Center(
-                    child: Text(
-                      "SpineGuide v1.0.0",
-                      style:
-                          TextStyle(color: Colors.grey.shade500, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 80),
-                ],
-              ),
-            ),
-
-            // Edit Profile Dialog
-            if (showEditProfile)
-              _editProfileDialog(context),
-          ],
-        ),
+          const SizedBox(height: 32),
+          _logoutButton(),
+        ],
       ),
     );
   }
 
-  Widget _profileStat(String title, String value) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-              fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          title,
-          style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-        ),
-      ],
+  // ---------------- UI PARTS ----------------
+
+  Widget _profileCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 10),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: const Color(0xFF8B5CF6),
+            child: Text(
+              name[0].toUpperCase(),
+              style: const TextStyle(color: Colors.white, fontSize: 22),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    style: const TextStyle(
+                        fontSize: 18, fontWeight: FontWeight.bold)),
+                Text(email,
+                    style: TextStyle(color: Colors.grey.shade600)),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.edit),
+            onPressed: _openEditProfile,
+          ),
+        ],
+      ),
     );
   }
 
@@ -243,116 +147,254 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _settingsButton(
-      {required IconData icon,
-      required String label,
-      String? subtitle,
-      required VoidCallback onTap}) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      elevation: 2,
-      child: ListTile(
-        onTap: onTap,
-        leading: Icon(icon, color: Colors.purple),
-        title: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: subtitle != null ? Text(subtitle) : null,
-        trailing: const Icon(Icons.chevron_right),
+  Widget _settingsTile({
+    required IconData icon,
+    required String title,
+    String? subtitle,
+    required VoidCallback onTap,
+  }) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon, color: const Color(0xFF8B5CF6),),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: subtitle != null ? Text(subtitle) : null,
+      trailing: const Icon(Icons.chevron_right),
+      onTap: onTap,
+    );
+  }
+
+  Widget _switchTile({
+    required IconData icon,
+    required String title,
+    required bool value,
+    required Function(bool) onChanged,
+  }) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: Icon(icon, color: const Color(0xFF8B5CF6),),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      value: value,
+      onChanged: onChanged,
+      activeColor: const Color(0xFF8B5CF6),
+    );
+  }
+
+  Widget _logoutButton() {
+    return ElevatedButton.icon(
+      onPressed: () {},
+      icon: const Icon(Icons.logout),
+      label: const Text("Log Out"),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.redAccent,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     );
   }
 
-  Widget _settingsSwitch(
-      {required IconData icon,
-      required String label,
-      required bool value,
-      required Function(bool) onChanged}) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      elevation: 2,
-      child: ListTile(
-        leading: Icon(icon, color: Colors.purple),
-        title: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-        trailing: Switch(
-          value: value,
-          onChanged: onChanged,
-          activeColor: Colors.purple,
-        ),
+  // ---------------- ACTIONS ----------------
+
+  void _openEditProfile() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+      builder: (_) => const EditProfileSheet(),
     );
   }
+}
 
-  Widget _editProfileDialog(BuildContext context) {
-    return GestureDetector(
-      onTap: () => setState(() => showEditProfile = false),
-      child: Container(
-        color: Colors.black54,
-        alignment: Alignment.center,
-        child: GestureDetector(
-          onTap: () {},
-          child: Card(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            margin: const EdgeInsets.symmetric(horizontal: 20),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text("Edit Profile",
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 16),
-                  _profileTextField("Name", _nameController),
-                  const SizedBox(height: 8),
-                  _profileTextField("Height (cm)", _heightController,
-                      isNumber: true),
-                  const SizedBox(height: 8),
-                  _profileTextField("Weight (kg)", _weightController,
-                      isNumber: true),
-                  const SizedBox(height: 8),
-                  _profileTextField("Goal", _goalController),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () {
-                            setState(() {
-                              showEditProfile = false;
-                            });
-                          },
-                          child: const Text("Cancel"),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: _saveProfile,
-                          child: const Text("Save"),
-                        ),
-                      ),
-                    ],
-                  )
-                ],
+/* ===========================================================
+   EDIT PROFILE BOTTOM SHEET
+   =========================================================== */
+
+class EditProfileSheet extends StatelessWidget {
+  const EditProfileSheet({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text("Edit Profile",
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          _field("Height (cm)"),
+          _field("Weight (kg)"),
+          _field("Date of Birth"),
+          _field("Gender"),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 50),
+              backgroundColor: const Color(0xFF8B5CF6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
               ),
             ),
+            child: const Text("Save"),
+          ),
+          const SizedBox(height: 16),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _profileTextField(String label, TextEditingController controller,
-      {bool isNumber = false}) {
-    return TextField(
-      controller: controller,
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
-      decoration: InputDecoration(
-        labelText: label,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+/* ===========================================================
+   CALIBRATION SCREEN
+   =========================================================== */
+
+class CalibrationScreen extends StatelessWidget {
+  const CalibrationScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            const Icon(Icons.my_location, size: 80, color: const Color(0xFF8B5CF6),),
+            const SizedBox(height: 24),
+            const Text(
+              "Calibrate Your Belt",
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              "Calibration helps your belt understand your ideal posture.",
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            _check("Sit or stand in your best posture"),
+            _check("Keep still for 3 seconds"),
+            _check("Done! Your baseline is saved"),
+            const Spacer(),
+            ElevatedButton(
+              onPressed: () {},
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(double.infinity, 50),
+                backgroundColor: const Color(0xFF8B5CF6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              child: const Text("Start Calibration"),
+            ),
+          ],
+        ),
       ),
     );
   }
+
+  Widget _check(String text) {
+    return ListTile(
+      leading: const Icon(Icons.check_circle, color: const Color(0xFF8B5CF6),),
+      title: Text(text),
+    );
+  }
 }
+
+/* ===========================================================
+   NOTIFICATION SETTINGS SCREEN
+   =========================================================== */
+
+class NotificationSettingsScreen extends StatelessWidget {
+  const NotificationSettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black,
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            const Icon(Icons.notifications, size: 80, color: const Color(0xFF8B5CF6),),
+            const SizedBox(height: 24),
+            const Text(
+              "Stay On Track",
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              "Get gentle reminders when your posture needs attention.",
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            _item("Posture Alerts", "When you start slouching"),
+            _item("Achievements", "Celebrate your progress"),
+            _item("Daily Reminders", "Start your training session"),
+            const Spacer(),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Not Now"),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () {},
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF8B5CF6),
+                    ),
+                    child: const Text("Enable"),
+                  ),
+                ),
+              ],
+            )
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _item(String title, String subtitle) {
+    return ListTile(
+      leading: const Icon(Icons.check_circle_outline, color: const Color(0xFF8B5CF6),),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle),
+    );
+  }
+}
+
+
+
+

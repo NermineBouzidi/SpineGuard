@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema({
     email: {type: String, required: true, unique: true},
     phoneNumber: {type: String, default: ''},
     password: {type: String, required: true},
-    gender: {type: String,enum: ["male", "female", "other", "prefer_not_to_say"],default: "prefer_not_to_say",},
+    gender: {type: String,enum: ["Male", "Female", "other", "prefer_not_to_say"],default: "prefer_not_to_say",},
     dateOfBirth: {type: Date},
     height: {type: Number},
     weight: {type: Number},
@@ -18,7 +18,5 @@ const userSchema = new mongoose.Schema({
 })
 const userModel = mongoose.models.user || mongoose.model("User", userSchema);
 export default userModel;
-
-
 
 

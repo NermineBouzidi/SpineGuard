@@ -81,8 +81,11 @@ export const register = async (req, res) => {
 };
 
 //------------------- VERIFY EMAIL -------------------
+
+
 export const verifyEmail = async (req, res) => {
   const { userId, otp } = req.body;
+
   if (!userId || !otp) {
     return res.status(400).json({ success: false, message: "User ID and OTP required" });
   }
@@ -100,16 +103,35 @@ export const verifyEmail = async (req, res) => {
     if (Date.now() > user.verifyOtpExpiresAt)
       return res.status(400).json({ success: false, message: "OTP expired" });
 
+    // ✅ Mark account as verified
     user.isAccountVerified = true;
     user.verifyOtp = "";
     user.verifyOtpExpiresAt = 0;
     await user.save();
 
-    return res.status(200).json({ success: true, message: "Account verified successfully" });
+    // ✅ Generate login JWT for further authenticated requests
+    const token = jwt.sign(
+      { id: user._id, email: user.email, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" } // You can adjust token duration as needed
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Account verified successfully",
+      token, // 🔑 This is the JWT your frontend will use for profile setup
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
 
 //------------------- LOGIN -------------------
 export const login = async (req, res) => {
@@ -204,3 +226,64 @@ export const resetPassword = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
+//------------------- UPDATE PROFILE -------------------
+export const updateProfile = async (req, res) => {
+  const { gender, dateOfBirth, height, weight } = req.body;
+  const userId = req.userId; // from userAuth middleware (JWT)
+
+  if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+
+  try {
+    const user = await userModel.findById(userId);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    // Update fields
+    user.gender = gender || user.gender;
+    user.dateOfBirth = dateOfBirth || user.dateOfBirth;
+    user.height = height || user.height;
+    user.weight = weight || user.weight;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      user: {
+        id: user._id,
+        gender: user.gender,
+        dateOfBirth: user.dateOfBirth,
+        height: user.height,
+        weight: user.weight,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+//------------------- GET USER PROFILE -------------------
+export const getUserProfile = async (req, res) => {
+  const userId = req.userId; // from userAuth middleware (JWT)
+
+  if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+
+  try {
+    const user = await userModel.findById(userId);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    return res.status(200).json({
+      success: true,
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        gender: user.gender,
+        dateOfBirth: user.dateOfBirth,
+        height: user.height,
+        weight: user.weight,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });  
+  }
+}

@@ -105,63 +105,169 @@ class WelcomeScreen extends StatelessWidget {
                   
                   const SizedBox(height: 40),
                   
-                  // Get Started Button
-                  Container(
-                    width: double.infinity,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      gradient: LinearGradient(
-                        colors: [
-                          const Color(0xFF8B5CF6),
-                          const Color(0xFF7C3AED),
-                        ],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF8B5CF6).withOpacity(0.4),
-                          blurRadius: 20,
-                          offset: const Offset(0, 10),
+                  // Slide to Start Button
+                  SlideToStartButton(
+                    onSlideComplete: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const LoginScreen(),
                         ),
-                      ],
-                    ),
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const LoginScreen(),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        foregroundColor: Colors.white,
-                        shadowColor: Colors.transparent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: const [
-                          Text(
-                            'Get Started',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          SizedBox(width: 8),
-                          Icon(Icons.arrow_forward_rounded, size: 22),
-                        ],
-                      ),
-                    ),
+                      );
+                    },
                   ),
                   
                   const SizedBox(height: 48),
                 ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SlideToStartButton extends StatefulWidget {
+  final VoidCallback onSlideComplete;
+
+  const SlideToStartButton({
+    super.key,
+    required this.onSlideComplete,
+  });
+
+  @override
+  State<SlideToStartButton> createState() => _SlideToStartButtonState();
+}
+
+class _SlideToStartButtonState extends State<SlideToStartButton> {
+  double _dragPosition = 0;
+  bool _isCompleted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final buttonWidth = MediaQuery.of(context).size.width - 48;
+    final sliderSize = 56.0;
+    final maxDragDistance = buttonWidth - sliderSize - 8;
+
+    return Container(
+      width: double.infinity,
+      height: 64,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(32),
+        color: Colors.white.withOpacity(0.15),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.2),
+          width: 1,
+        ),
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Progress Fill
+          ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 56 + _dragPosition,
+              height: 64,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFF8B5CF6),
+                    const Color(0xFF7C3AED),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          
+          // Text Label in Center
+          Center(
+            child: Text(
+              'Get Started',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: Colors.white.withOpacity(0.9),
+                letterSpacing: 0.3,
+              ),
+            ),
+          ),
+          
+          // Triple Arrows on Right
+          Positioned(
+            right: 24,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: Row(
+                children: List.generate(3, (index) {
+                  return Padding(
+                    padding: EdgeInsets.only(left: index * 2.0),
+                    child: Icon(
+                      Icons.arrow_forward_ios,
+                      color: Colors.white.withOpacity(0.6),
+                      size: 16,
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ),
+          
+          // Draggable Circle
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            left: 4 + _dragPosition,
+            top: 4,
+            child: GestureDetector(
+              onHorizontalDragUpdate: (details) {
+                setState(() {
+                  _dragPosition = (_dragPosition + details.delta.dx)
+                      .clamp(0.0, maxDragDistance);
+                });
+              },
+              onHorizontalDragEnd: (details) {
+                if (_dragPosition >= maxDragDistance * 0.85) {
+                  setState(() {
+                    _dragPosition = maxDragDistance;
+                    _isCompleted = true;
+                  });
+                  Future.delayed(const Duration(milliseconds: 300), () {
+                    widget.onSlideComplete();
+                  });
+                } else {
+                  setState(() {
+                    _dragPosition = 0;
+                  });
+                }
+              },
+              child: Container(
+                width: sliderSize,
+                height: sliderSize,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFF8B5CF6),
+                      const Color(0xFF7C3AED),
+                    ],
+                  ),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF8B5CF6).withOpacity(0.5),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
               ),
             ),
           ),

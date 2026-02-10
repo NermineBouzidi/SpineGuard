@@ -24,7 +24,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     super.dispose();
   }
 
-  void _verifyOtp() async {
+void _verifyOtp() async {
   if (_otpController.text.length != 6) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Please enter a 6-digit OTP')),
@@ -48,9 +48,17 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     });
 
     if (response['success'] == true) {
+      // ✅ Get login token from backend
+      String loginToken = response['token'];
+
+      // ✅ Navigate to ProfileSetupScreen and pass the login token
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const ProfileSetupScreen()),
+        MaterialPageRoute(
+          builder: (context) => ProfileSetupScreen(
+            authToken: loginToken,
+          ),
+        ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -66,6 +74,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     );
   }
 }
+
 
 
   void _resendOtp() {

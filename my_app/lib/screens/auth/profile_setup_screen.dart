@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../services/auth_service.dart';
+import '../main/main_screen.dart'; // adjust path if needed
 
 class ProfileSetupScreen extends StatefulWidget {
-  const ProfileSetupScreen({super.key});
+  final String authToken;
+  const ProfileSetupScreen({super.key, required this.authToken});
 
   @override
   State<ProfileSetupScreen> createState() => _ProfileSetupScreenState();
 }
 
 class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
+  
   final _formKey = GlobalKey<FormState>();
   final _heightController = TextEditingController();
   final _weightController = TextEditingController();
@@ -275,12 +279,37 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton(
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        // Handle profile submission, navigate to Home
-                        Navigator.pushReplacementNamed(context, '/home');
-                      }
-                    },
+                   onPressed: () async {
+  if (_formKey.currentState!.validate()) {
+    if (_selectedDate == null || _selectedGender == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Please select gender and date of birth")),
+      );
+      return;
+    }
+
+    final response = await AuthService().updateProfile(
+      gender: _selectedGender!,
+      dateOfBirth: DateFormat('yyyy-MM-dd').format(_selectedDate!),
+      height: _heightController.text.trim(),
+      weight: _weightController.text.trim(),
+      authToken: widget.authToken, // <-- pass the token here
+    );
+
+    if (response['success'] == true) {
+Navigator.pushAndRemoveUntil(
+  context,
+  MaterialPageRoute(builder: (_) => const MainScreen()),
+  (route) => false, // removes all previous screens
+);    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(response['message'] ?? 'Failed to update profile')),
+      );
+    }
+  }
+},
+
+
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF8B5CF6),
                       shape: RoundedRectangleBorder(
