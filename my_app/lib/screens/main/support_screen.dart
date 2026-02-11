@@ -1,5 +1,102 @@
 import 'package:flutter/material.dart';
+import 'dart:math';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
+// ===================== CONFIGURATION =====================
+class GeminiConfig {
+  // TODO: Replace with your actual Gemini API key from https://aistudio.google.com/app/api-keys
+  static const String apiKey = String.fromEnvironment(
+    'AIzaSyAaXhOu8wWVCiw67XDBQGshX3TzSQ7ZxtM',
+    defaultValue: 'AIzaSyAaXhOu8wWVCiw67XDBQGshX3TzSQ7ZxtM', // Your current key as fallback
+  );
+  
+  static const String baseUrl = String.fromEnvironment(
+    'GEMINI_BASE_URL',
+    defaultValue: 'https://generativelanguage.googleapis.com/v1beta',
+  );
+  
+  static const String model = String.fromEnvironment(
+    'GEMINI_MODEL',
+    defaultValue: 'gemini-pro',
+  );
+  
+  // Build complete endpoint URL
+  static String get endpoint => '$baseUrl/models/$model:generateContent';
+  
+  // Validate configuration
+  static bool get isConfigured => apiKey.isNotEmpty;
+}
+
+// ===================== CHATBOT SERVICE (EMBEDDED) =====================
+class SimpleChatbotService {
+  Future<String> sendMessage(String userMessage) async {
+    if (!GeminiConfig.isConfigured) {
+      return 'API key not configured. Please set GEMINI_API_KEY.';
+    }
+
+    try {
+      final url = Uri.parse('${GeminiConfig.endpoint}?key=${GeminiConfig.apiKey}');
+      
+      final response = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {
+                  'text': '''You are a helpful support assistant for Spine Guard, a posture monitoring device.
+
+User question: $userMessage
+
+Please provide a helpful, concise response (2-3 sentences max). Help with:
+- Device setup and calibration
+- Bluetooth connectivity
+- Understanding posture zones
+- Battery and charging
+- App features
+
+If you don't know something specific about Spine Guard, suggest contacting support@spineguard.com'''
+                }
+              ]
+            }
+          ]
+        }),
+      ).timeout(const Duration(seconds: 30));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final text = data['candidates'][0]['content']['parts'][0]['text'];
+        return text.trim();
+      } else if (response.statusCode == 400) {
+        return 'Invalid request. Please check your API key.';
+      } else if (response.statusCode == 429) {
+        return 'Too many requests. Please wait a moment and try again.';
+      } else {
+        return 'I\'m having trouble connecting. Please try again in a moment.';
+      }
+    } catch (e) {
+      print('Chatbot error: $e');
+      return 'Sorry, I\'m experiencing technical difficulties. Please contact support@spineguard.com';
+    }
+  }
+}
+
+// ===================== CHAT MESSAGE MODEL =====================
+class ChatMessage {
+  final String text;
+  final bool isUser;
+  final DateTime timestamp;
+
+  ChatMessage({
+    required this.text,
+    required this.isUser,
+    required this.timestamp,
+  });
+}
+
+// ===================== SUPPORT SCREEN =====================
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
 
@@ -10,8 +107,12 @@ class SupportScreen extends StatefulWidget {
 class _SupportScreenState extends State<SupportScreen> {
   final TextEditingController _chatController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  
+  // Initialize chatbot service
+  final SimpleChatbotService _chatbotService = SimpleChatbotService();
 
-  List<Map<String, String>> messages = [];
+  List<ChatMessage> messages = [];
+  bool _isTyping = false;
 
   final List<Map<String, String>> faqs = [
     {
@@ -36,18 +137,81 @@ class _SupportScreenState extends State<SupportScreen> {
     },
   ];
 
-  void _sendMessage() {
-    if (_chatController.text.trim().isEmpty) return;
+  @override
+  void initState() {
+    super.initState();
+    // Add listener to update send button color
+    _chatController.addListener(() {
+      setState(() {});
+    });
+  }
 
+  @override
+  void dispose() {
+    _chatController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  // Send message to chatbot
+  void _sendMessage() async {
+    final text = _chatController.text.trim();
+    
+    // Debug print
+    print('Send button pressed. Text: "$text"');
+    
+    if (text.isEmpty) {
+      print('Text is empty, not sending');
+      return;
+    }
+
+    final userMessage = text;
+    
     setState(() {
-      messages.add({"user": _chatController.text.trim()});
-      messages.add({
-        "bot":
-            "Thanks for reaching out! Our support team will get back to you shortly. For immediate help, check our FAQs below."
-      });
       _chatController.clear();
+      messages.add(ChatMessage(
+        text: userMessage,
+        isUser: true,
+        timestamp: DateTime.now(),
+      ));
+      _isTyping = true;
     });
 
+    print('Message added to list. Total messages: ${messages.length}');
+    _scrollToBottom();
+
+    // Get AI response
+    try {
+      final botResponse = await _chatbotService.sendMessage(userMessage);
+      print('Got bot response: $botResponse');
+      
+      if (mounted) {
+        setState(() {
+          _isTyping = false;
+          messages.add(ChatMessage(
+            text: botResponse,
+            isUser: false,
+            timestamp: DateTime.now(),
+          ));
+        });
+        _scrollToBottom();
+      }
+    } catch (e) {
+      print('Error getting response: $e');
+      if (mounted) {
+        setState(() {
+          _isTyping = false;
+          messages.add(ChatMessage(
+            text: 'Sorry, something went wrong. Please try again.',
+            isUser: false,
+            timestamp: DateTime.now(),
+          ));
+        });
+      }
+    }
+  }
+
+  void _scrollToBottom() {
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
@@ -193,109 +357,217 @@ class _SupportScreenState extends State<SupportScreen> {
   void _openChatWithAI() {
     showDialog(
       context: context,
-      builder: (_) => Dialog(
+      builder: (dialogContext) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         insetPadding: const EdgeInsets.all(16),
-        child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.7,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: _dialogHeader("Chat with AI"),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    ...messages.map((msg) {
-                      final isUser = msg.containsKey("user");
-                      return Align(
-                        alignment: isUser
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isUser
-                                ? const Color(0xFF8B5CF6)
-                                : Colors.grey.shade200,
-                            borderRadius: BorderRadius.circular(16),
+        child: StatefulBuilder(
+          builder: (context, setDialogState) {
+            return SizedBox(
+              height: MediaQuery.of(context).size.height * 0.7,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          "Chat with AI",
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        GestureDetector(
+                          onTap: () => Navigator.pop(context),
+                          child: const Icon(Icons.close, color: Color(0xFF8B5CF6)),
+                        )
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: ListView.builder(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.all(16),
+                      itemCount: messages.length + (_isTyping ? 1 : 0) + (messages.isEmpty ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        // Empty state
+                        if (messages.isEmpty && index == 0) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Column(
+                                children: [
+                                  Icon(Icons.chat_bubble_outline,
+                                      size: 64, color: Colors.grey.shade300),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    "Get instant help",
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    "Ask me anything about Spine Guard",
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: Colors.grey.shade400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+                        
+                        // Typing indicator
+                        if (index == messages.length && _isTyping) {
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(vertical: 4),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.grey.shade200,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 40,
+                                    height: 20,
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                      children: [
+                                        _typingDot(0),
+                                        _typingDot(1),
+                                        _typingDot(2),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        // Messages
+                        final message = messages[index];
+                        return Align(
+                          alignment: message.isUser
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(vertical: 4),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: message.isUser
+                                  ? const Color(0xFF8B5CF6)
+                                  : Colors.grey.shade200,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.of(context).size.width * 0.7,
+                            ),
+                            child: Text(
+                              message.text,
+                              style: TextStyle(
+                                color: message.isUser ? Colors.white : Colors.black87,
+                                height: 1.4,
+                              ),
+                            ),
                           ),
-                          constraints: BoxConstraints(
-                            maxWidth:
-                                MediaQuery.of(context).size.width * 0.7,
-                          ),
-                          child: Text(
-                            isUser ? msg["user"]! : msg["bot"]!,
-                            style: TextStyle(
-                                color: isUser ? Colors.white : Colors.black87),
+                        );
+                      },
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _chatController,
+                            decoration: InputDecoration(
+                              hintText: "Type a message...",
+                              filled: true,
+                              fillColor: Colors.grey.shade100,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(30),
+                                borderSide: BorderSide.none,
+                              ),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 12),
+                            ),
+                            onSubmitted: (_) {
+                              print('Enter key pressed');
+                              _sendMessage();
+                            },
+                            onChanged: (text) {
+                              // Force rebuild to update button color
+                              setDialogState(() {});
+                            },
                           ),
                         ),
-                      );
-                    }),
-                    if (messages.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Column(
-                            children: [
-                              Icon(Icons.chat_bubble_outline,
-                                  size: 64, color: Colors.grey.shade300),
-                              const SizedBox(height: 16),
-                              Text(
-                                "Get instant help",
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: Colors.grey.shade600,
+                        const SizedBox(width: 10),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () {
+                              print('Send button tapped');
+                              _sendMessage();
+                            },
+                            borderRadius: BorderRadius.circular(24),
+                            child: Ink(
+                              decoration: BoxDecoration(
+                                color: _chatController.text.trim().isNotEmpty 
+                                    ? const Color(0xFF8B5CF6)
+                                    : Colors.grey.shade300,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Container(
+                                width: 48,
+                                height: 48,
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.send,
+                                  color: Colors.white,
+                                  size: 20,
                                 ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Container(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _chatController,
-                        decoration: InputDecoration(
-                          hintText: "Type a message...",
-                          filled: true,
-                          fillColor: Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(30),
-                            borderSide: BorderSide.none,
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
-                        ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: _sendMessage,
-                      child: const CircleAvatar(
-                        backgroundColor: Color(0xFF8B5CF6),
-                        radius: 24,
-                        child: Icon(Icons.send, color: Colors.white),
-                      ),
-                    )
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          }
         ),
       ),
+    );
+  }
+
+  Widget _typingDot(int index) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 600),
+      builder: (context, value, child) {
+        final offset = (value * 2 * pi) + (index * pi / 3);
+        final opacity = (1 + (0.5 * (1 + sin(offset)))) / 2;
+        return Container(
+          width: 6,
+          height: 6,
+          decoration: BoxDecoration(
+            color: Colors.grey.withOpacity(opacity),
+            shape: BoxShape.circle,
+          ),
+        );
+      },
     );
   }
 

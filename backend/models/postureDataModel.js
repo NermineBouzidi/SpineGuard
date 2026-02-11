@@ -5,7 +5,6 @@ const postureDataSchema = new mongoose.Schema({
   angle: Number,
   posture: {
     type: String,
-    enum: ["EXCELLENT", "GOOD", "NORMAL", "BAD"]
   },
   createdAt: { type: Date, default: Date.now }
 });

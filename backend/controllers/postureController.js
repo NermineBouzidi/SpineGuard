@@ -1,4 +1,9 @@
-import PostureData from "../models/postureData.js"; // Adjust path as needed
+import postureDataModel from "../models/postureDataModel.js";
+
+// Add these missing variables at the top
+let packetCount = 0;
+let esp32Data = null;
+let dataHistory = [];
 
 // Optional: Store recent data in memory for quick access
 let recentDataCache = null;
@@ -6,90 +11,79 @@ const MAX_CACHE_ITEMS = 100;
 
 export const receiveESP32Data = async (req, res) => {
   try {
-    // Extract data from request body
-    const { angle, posture, userId } = req.body;
-
-    // Validate required fields
-    if (angle === undefined || posture === undefined) {
+    packetCount++;
+    
+    console.log(`📥 Received POST request #${packetCount}`);
+    
+    // Log the received body
+    console.log('Request body:', req.body);
+    
+    if (!req.body || Object.keys(req.body).length === 0) {
       return res.status(400).json({
         success: false,
-        error: "Missing required fields: angle and posture are required"
+        error: 'No data received'
       });
     }
-
-    // Validate posture value
-    const validPostures = ["EXCELLENT", "GOOD", "NORMAL", "BAD"];
-    if (!validPostures.includes(posture.toUpperCase())) {
-      return res.status(400).json({
-        success: false,
-        error: `Invalid posture value. Must be one of: ${validPostures.join(", ")}`
-      });
-    }
-
-    // Create new posture data record
-    const postureData = new PostureData({
-      userId: userId || null, // Optional: associate with user
-      angle: parseFloat(angle),
-      posture: posture.toUpperCase(), // Ensure uppercase
-      createdAt: new Date()
-    });
-
-    // Save to database
-    await postureData.save();
-
-    // Update cache with latest data
-    recentDataCache = {
-      ...postureData.toObject(),
-      packetId: (recentDataCache?.packetId || 0) + 1,
+    
+    const data = {
+      ...req.body,
+      packetId: packetCount,
       receivedAt: new Date().toISOString(),
       serverTime: Date.now()
     };
-
-    // Optional: Log for debugging
-    console.log(`📥 [${new Date().toLocaleTimeString()}] Paquet #${recentDataCache.packetId}:`, {
-      angle: postureData.angle,
-      posture: postureData.posture,
-      userId: postureData.userId || "anonymous",
-      recordId: postureData._id
+    
+    console.log(`📊 Processing packet #${packetCount}:`, {
+      angle: data.angle || 0,
+      posture: data.posture || 'UNKNOWN',
+      temperature: data.temperature || 0,
+      deviceId: data.deviceId || 'unknown'
     });
-
-    // Send success response
-    res.status(201).json({
+    
+    // Save to MongoDB
+    const postureData = new postureDataModel({
+      userId: req.body.userId || null,
+      deviceId: req.body.deviceId || 'esp32-stm32-001',
+      angle: data.angle || 0,
+      posture: data.posture || 'NORMAL',
+      temperature: data.temperature || 0,
+      accelerometer: req.body.accelerometer || [],
+      gyroscope: req.body.gyroscope || [],
+      pitch: req.body.pitch || 0,
+      roll: req.body.roll || 0,
+      createdAt: new Date()
+    });
+    
+    await postureData.save();
+    
+    // Keep in-memory data
+    esp32Data = data;
+    dataHistory.push(data);
+    
+    // Keep only last 100 entries
+    if (dataHistory.length > 100) {
+      dataHistory.shift();
+    }
+    
+    console.log(`✅ Packet #${packetCount} saved to database. ID: ${postureData._id}`);
+    
+    res.json({
       success: true,
-      message: "Posture data saved successfully",
+      message: 'Data received and saved successfully',
+      packetId: packetCount,
+      timestamp: Date.now(),
+      dbId: postureData._id,
       data: {
-        id: postureData._id,
-        angle: postureData.angle,
-        posture: postureData.posture,
-        createdAt: postureData.createdAt,
-        packetId: recentDataCache.packetId,
-        timestamp: Date.now()
+        angle: data.angle,
+        posture: data.posture,
+        temperature: data.temperature
       }
     });
-
-  } catch (error) {
-    console.error('❌ Database/Server Error:', error);
     
-    // Handle different types of errors
-    if (error.name === 'ValidationError') {
-      return res.status(400).json({
-        success: false,
-        error: "Validation Error",
-        details: error.errors
-      });
-    }
-
-    if (error.name === 'CastError') {
-      return res.status(400).json({
-        success: false,
-        error: "Invalid data format"
-      });
-    }
-
+  } catch (error) {
+    console.error('❌ Error processing ESP32 data:', error);
     res.status(500).json({
       success: false,
-      error: "Internal server error",
-      message: process.env.NODE_ENV === 'development' ? error.message : undefined
+      error: error.message || 'Error saving data to database'
     });
   }
 };
@@ -105,7 +99,7 @@ export const getLatestPostureData = async (req, res) => {
     }
 
     // If no cache, get latest from database
-    const latestData = await PostureData.findOne().sort({ createdAt: -1 });
+    const latestData = await postureDataModel.findOne().sort({ createdAt: -1 });
     
     if (!latestData) {
       return res.status(404).json({
@@ -135,13 +129,13 @@ export const getPostureHistory = async (req, res) => {
 
     const query = userId ? { userId } : {};
 
-    const data = await PostureData.find(query)
+    const data = await postureDataModel.find(query)
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit))
       .lean(); // Returns plain JavaScript objects
 
-    const total = await PostureData.countDocuments(query);
+    const total = await postureDataModel.countDocuments(query);
 
     res.json({
       success: true,

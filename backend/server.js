@@ -3,7 +3,7 @@ import cors from 'cors';
 import authRouter from './routes/routerAuth.js';
 import dotenv from 'dotenv';
 import connectDB from './config/mongodb.js';
-//import postureRouter from './routes/routerPosture.js';
+import postureRouter from './routes/routerPosture.js';
 
 dotenv.config();
 connectDB();
@@ -21,7 +21,7 @@ app.get('/', (req, res) => {
   res.json({ message: "Hello from backend!" });
 });
 app.use('/api/auth', authRouter);
-//app.use('/api/posture', postureRouter);
+app.use('/api/posture', postureRouter);
 
 
 

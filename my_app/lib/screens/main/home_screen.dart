@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
+import 'dart:async';
+import '../../services/auth_service.dart';
+import '../../services/posture_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -11,18 +14,20 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   late AnimationController _pulseController;
   late AnimationController _rotationController;
-  
-  // Mock data - Replace with real API data
-  final String userName = "Nermine";
+
+  // Dynamic user data
+  String userName = "User"; // Default value
+  bool isLoading = true; // Loading state
+
+  // Live posture data
+  double currentAngle = 0.0;
+  String postureStatus = "Unknown";
+  Timer? _postureTimer;
+  final PostureService _postureService = PostureService();
+
+  // Mock/static data
   final int currentMinutes = 23;
   final int targetMinutes = 60;
-  final int batteryLevel = 80;
-  final double currentAngle = 12.0;
-  final String postureStatus = "Good";
-  final bool isESP32Connected = true;
-  final int packetId = 1234;
-  final double temperature = 36.8;
-  final String deviceId = "esp32-stm32-001";
 
   @override
   void initState() {
@@ -31,25 +36,68 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       duration: const Duration(seconds: 2),
       vsync: this,
     )..repeat();
-    
+
     _rotationController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
     )..repeat();
+
+    // Load user profile
+    _loadUserProfile();
+
+    // Start polling posture
+    _startPosturePolling();
+  }
+
+  void _startPosturePolling() {
+    _postureTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      final data = await _postureService.getLatestPosture();
+      if (data != null && mounted) {
+        setState(() {
+          currentAngle = (data["angle"] ?? 0).toDouble();
+          postureStatus = (data["posture"] ?? "Unknown");
+        });
+      }
+    });
+  }
+
+  Future<void> _loadUserProfile() async {
+    final authService = AuthService();
+    final response = await authService.getUserProfile();
+
+    if (response["success"] == true && response["user"] != null) {
+      setState(() {
+        userName = response["user"]["name"] ?? "User";
+        isLoading = false;
+      });
+    } else {
+      setState(() {
+        isLoading = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(response["message"] ?? "Failed to load profile"),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
   void dispose() {
     _pulseController.dispose();
     _rotationController.dispose();
+    _postureTimer?.cancel();
     super.dispose();
   }
 
   Color _getPostureColor() {
-    if (currentAngle <= 10) return const Color(0xFF10B981); // Excellent - Green
-    if (currentAngle <= 20) return const Color(0xFF10B981); // Good - Green
-    if (currentAngle <= 30) return const Color(0xFFF59E0B); // Average - Orange
-    return const Color(0xFFEF4444); // Bad - Red
+    if (currentAngle <= 10) return const Color(0xFF10B981); // Excellent
+    if (currentAngle <= 20) return const Color(0xFF10B981); // Good
+    if (currentAngle <= 30) return const Color(0xFFF59E0B); // Average
+    return const Color(0xFFEF4444); // Bad
   }
 
   @override
@@ -67,10 +115,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               _buildWeeklyCalendar(),
               const SizedBox(height: 30),
               _buildMainCard(),
-              const SizedBox(height: 16),
-              if (isESP32Connected) _buildESP32DataPanel(),
-              const SizedBox(height: 16),
-              _buildAICoachCard(),
               const SizedBox(height: 20),
             ],
           ),
@@ -80,106 +124,63 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   // ==================== HEADER ====================
-  Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Welcome, $userName 👋',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey.shade900,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _todayDate(),
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey.shade600,
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            if (isESP32Connected)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    AnimatedBuilder(
-                      animation: _pulseController,
-                      builder: (context, child) {
-                        return Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF10B981).withOpacity(
-                                  0.5 + (_pulseController.value * 0.5),
-                                ),
-                                blurRadius: 8,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '#$packetId',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF10B981),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(width: 12),
-            Row(
-              children: [
-                Text(
-                  '$batteryLevel%',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade900,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.battery_charging_full,
-                  color: batteryLevel > 50
-                      ? const Color(0xFF10B981)
-                      : batteryLevel > 20
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFFEF4444),
-                  size: 24,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
-    );
+// ==================== HEADER ====================
+Widget _buildHeader() {
+  String firstName = "User";
+  if (!isLoading && userName.contains(' ')) {
+    firstName = userName.split(' ')[0];
+  } else if (!isLoading) {
+    firstName = userName;
   }
 
+  return Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0F0F0),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Icon(
+              Icons.person,
+              color: Color(0xFF7C3AED),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                isLoading ? 'Welcome User' : 'Welcome $firstName',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              Text(
+                _todayDate(),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF6B7280),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      // Removed battery container
+    ],
+  );
+}
+
+
   // ==================== WEEKLY CALENDAR ====================
+   // ==================== WEEKLY CALENDAR ====================
   Widget _buildWeeklyCalendar() {
     final today = DateTime.now();
     final weekDays = List.generate(7, (index) {
@@ -195,47 +196,47 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         itemBuilder: (context, index) {
           final date = weekDays[index];
           final isToday = date.day == today.day;
-          
+
           return Container(
             width: 50,
-            margin: const EdgeInsets.only(right: 12),
+            margin: const EdgeInsets.only(right: 8),
             child: Column(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     color: isToday
-                        ? const Color(0xFF8B5CF6)
+                        ? const Color(0xFF7C3AED)
                         : Colors.transparent,
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: isToday
-                          ? const Color(0xFF8B5CF6)
-                          : Colors.grey.shade300,
-                      width: 2,
+                          ? const Color(0xFF7C3AED)
+                          : const Color(0xFFE5E7EB),
+                      width: 1.5,
                     ),
                   ),
                   child: Center(
                     child: Text(
                       '${date.day}',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: isToday ? Colors.white : Colors.grey[700],
+                        color: isToday ? Colors.white : const Color(0xFF374151),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(
-                  _getWeekdayName(date.weekday),
+                  _getWeekdayShort(date.weekday),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: isToday
-                        ? const Color(0xFF8B5CF6)
-                        : Colors.grey[600],
-                    fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
+                        ? const Color(0xFF7C3AED)
+                        : const Color(0xFF6B7280),
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
@@ -245,7 +246,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
   }
-
   // ==================== MAIN CARD ====================
   Widget _buildMainCard() {
     return Container(
@@ -264,15 +264,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            _buildProgressIndicator(),
+            _buildLiveMonitoringBadge(),
             const SizedBox(height: 24),
             _buildSpineVisualization(),
             const SizedBox(height: 24),
             _buildPostureStatus(),
             const SizedBox(height: 20),
-            _buildLiveMonitoringBadge(),
-            const SizedBox(height: 20),
-            _buildControlButtons(),
+            _buildProgressIndicator(),
           ],
         ),
       ),
@@ -330,52 +328,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ),
           ],
         ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            color: const Color(0xFF10B981).withOpacity(0.1),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: const Color(0xFF10B981).withOpacity(0.3),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, child) {
-                  return Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF10B981).withOpacity(
-                            0.5 + (_pulseController.value * 0.5),
-                          ),
-                          blurRadius: 8,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Connected',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF10B981),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -405,7 +357,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
       child: Stack(
         children: [
-          // Background glow effect
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -420,17 +371,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ),
             ),
           ),
-          // Spine visualization
           Center(
             child: CustomPaint(
               size: const Size(200, 280),
               painter: SpinePainter(
                 angle: currentAngle,
                 color: Colors.white,
+                spineWidth: 6.0,
               ),
             ),
           ),
-          // Angle indicator
           Positioned(
             bottom: 20,
             left: 0,
@@ -503,524 +453,268 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildLiveMonitoringBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: const Color(0xFF10B981).withOpacity(0.3),
-          width: 1.5,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: _pulseController,
-            builder: (context, child) {
-              return Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF10B981).withOpacity(
-                        0.5 + (_pulseController.value * 0.5),
-                      ),
-                      blurRadius: 8,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          const SizedBox(width: 10),
-          const Text(
-            'Live monitoring',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF10B981),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildControlButtons() {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      mainAxisAlignment: MainAxisAlignment.start, // Align to the left
       children: [
-        _buildControlButton(
-          icon: Icons.settings_outlined,
-          color: const Color(0xFF8B5CF6),
-          onTap: () {},
-        ),
-        _buildControlButton(
-          icon: Icons.vibration,
-          color: const Color(0xFF8B5CF6),
-          size: 48,
-          onTap: () {},
-        ),
-        _buildControlButton(
-          icon: Icons.timer_outlined,
-          label: '15',
-          color: const Color(0xFF8B5CF6),
-          onTap: () {},
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: const Color(0xFF10B981).withOpacity(0.3),
+              width: 1.5,
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedBuilder(
+                animation: _pulseController,
+                builder: (context, child) {
+                  return Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF10B981).withOpacity(
+                            0.5 + (_pulseController.value * 0.5),
+                          ),
+                          blurRadius: 8,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 10),
+              const Text(
+                'Live monitoring',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF10B981),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildControlButton({
-    required IconData icon,
-    required Color color,
-    String? label,
-    double size = 40,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
-          shape: BoxShape.circle,
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(icon, color: color, size: size * 0.5),
-            if (label != null)
-              Positioned(
-                bottom: size * 0.15,
-                right: size * 0.15,
-                child: Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 8,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ==================== ESP32 DATA PANEL ====================
-  Widget _buildESP32DataPanel() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'ESP32 Data',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.grey.shade900,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    'Packet #$packetId',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF6B7280),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDataCard('Temperature', '${temperature.toStringAsFixed(1)}°C'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildDataCard('Angle', '${currentAngle.toStringAsFixed(1)}°'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _buildDataCard('Posture', postureStatus),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildDataCard('Device ID', deviceId, small: true),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDataCard(String label, String value, {bool small = false}) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Color(0xFF6B7280),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: small ? 12 : 18,
-              fontWeight: FontWeight.w700,
-              color: Colors.grey.shade900,
-            ),
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==================== AI COACH CARD ====================
-  Widget _buildAICoachCard() {
-    return GestureDetector(
-      onTap: () {
-        // Navigate to coach
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF8B5CF6),
-                      Color(0xFFA78BFA),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Text(
-                    '🤖',
-                    style: TextStyle(fontSize: 24),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'AI Posture Coach',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.grey.shade900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Get personalized advice',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right,
-                color: Color(0xFF9CA3AF),
-                size: 24,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ==================== HELPER METHODS ====================
+  // ==================== HELPERS ====================
   String _todayDate() {
     final now = DateTime.now();
-    return '${_weekday(now.weekday)}, ${now.day}/${now.month}/${now.year}';
+    final weekday = _getFullWeekdayName(now.weekday);
+    final month = _getFullMonthName(now.month);
+    return "$weekday, $month ${now.day}, ${now.year}";
   }
 
-  String _weekday(int day) {
-    const days = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday'
+  String _getFullMonthName(int month) {
+    const months = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December"
     ];
-    return days[day - 1];
+    return months[month - 1];
+  }
+
+  String _getFullWeekdayName(int weekday) {
+    const days = [
+      "Monday", "Tuesday", "Wednesday", "Thursday",
+      "Friday", "Saturday", "Sunday"
+    ];
+    return days[weekday - 1];
+  }
+  String _getWeekdayShort(int weekday) {
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return days[weekday - 1];
+  }
+
+  String _getMonthName(int month) {
+    const months = [
+      "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+      "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    ];
+    return months[month - 1];
   }
 
   String _getWeekdayName(int weekday) {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return days[weekday % 7];
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    return days[weekday - 1];
   }
 }
 
-// ==================== CUSTOM SPINE PAINTER ====================
+// ==================== ENHANCED SPINE PAINTER ====================
 class SpinePainter extends CustomPainter {
   final double angle;
   final Color color;
+  final double spineWidth;
 
-  SpinePainter({required this.angle, required this.color});
+  SpinePainter({
+    required this.angle,
+    required this.color,
+    this.spineWidth = 6.0,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round;
+    // Create paints for different parts
+    final vertebraPaint = Paint()
+      ..color = color.withOpacity(0.9)
+      ..style = PaintingStyle.fill;
 
-    final glowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..strokeCap = StrokeCap.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-
+    // Calculate spine points with natural S-curve and angle influence
+    final List<Offset> spinePoints = [];
     final centerX = size.width / 2;
-    final topY = 20.0;
-    final bottomY = size.height - 20;
-
-    // Calculate curvature based on angle
-    final curvature = (angle / 30) * 40; // Max curvature at 30 degrees
-
-    // Head (circle)
-    final headRadius = 20.0;
-    final headCenter = Offset(centerX, topY + headRadius);
     
-    // Draw head outline (transparent with glow)
-    glowPaint.color = color.withOpacity(0.3);
-    canvas.drawCircle(headCenter, headRadius, glowPaint);
+    // Parameters for the spine curve
+    final double spineHeight = size.height * 0.85;
+    final double headRadius = 20.0;
+    final double startY = headRadius + 10;
     
-    paint.color = color.withOpacity(0.5);
-    paint.strokeWidth = 2;
-    canvas.drawCircle(headCenter, headRadius, paint);
-
-    // Neck start
-    final neckStart = Offset(centerX, topY + headRadius * 2);
-    
-    // Spine curve path
-    final path = Path();
-    path.moveTo(neckStart.dx, neckStart.dy);
-
-    // Cervical spine (7 vertebrae) - slight forward curve
-    final cervicalLength = 40.0;
-    final cervicalEnd = neckStart.dy + cervicalLength;
-    
-    for (int i = 0; i < 7; i++) {
-      final t = i / 6;
-      final y = neckStart.dy + (cervicalLength * t);
-      final x = centerX + (math.sin(t * math.pi) * (curvature * 0.3));
+    // Create spine points
+    for (double i = 0; i <= spineHeight; i += 3) {
+      double progress = i / spineHeight;
+      double x = centerX;
       
-      if (i == 0) {
-        path.lineTo(x, y);
+      // Natural S-curve
+      if (progress < 0.25) {
+        // Cervical (neck) - slight curve
+        x += math.sin(progress * math.pi * 4) * 8;
+      } else if (progress < 0.65) {
+        // Thoracic (upper back) - outward curve
+        x += math.sin((progress - 0.25) * math.pi * 2) * 15;
       } else {
-        path.lineTo(x, y);
+        // Lumbar (lower back) - inward curve
+        x -= math.sin((progress - 0.65) * math.pi * 2.5) * 12;
       }
       
-      // Draw vertebrae
-      _drawVertebra(canvas, Offset(x, y), color, 6 - i * 0.3);
-    }
-
-    // Thoracic spine (12 vertebrae) - backward curve
-    final thoracicLength = 80.0;
-    final thoracicStart = cervicalEnd;
-    final thoracicEnd = thoracicStart + thoracicLength;
-    
-    for (int i = 0; i < 12; i++) {
-      final t = i / 11;
-      final y = thoracicStart + (thoracicLength * t);
-      final x = centerX + (curvature * math.sin((t + 0.3) * math.pi * 1.2));
+      // Add angle influence (affects upper spine more)
+      double angleInfluence = (1 - progress) * (angle / 90.0) * 25;
+      x += angleInfluence;
       
-      path.lineTo(x, y);
-      _drawVertebra(canvas, Offset(x, y), color, 8 - i * 0.2);
+      spinePoints.add(Offset(x, startY + i));
     }
 
-    // Lumbar spine (5 vertebrae) - forward curve
-    final lumbarLength = 50.0;
-    final lumbarStart = thoracicEnd;
-    final lumbarEnd = lumbarStart + lumbarLength;
-    
-    for (int i = 0; i < 5; i++) {
-      final t = i / 4;
-      final y = lumbarStart + (lumbarLength * t);
-      final x = centerX + (curvature * 0.7 * math.sin((t + 1.5) * math.pi * 0.8));
-      
-      path.lineTo(x, y);
-      _drawVertebra(canvas, Offset(x, y), color, 9 - i * 0.3);
-    }
-
-    // Sacrum and coccyx
-    final sacralLength = 30.0;
-    path.lineTo(centerX, lumbarEnd + sacralLength);
-
-    // Draw spine path with glow
-    glowPaint.strokeWidth = 6;
-    canvas.drawPath(path, glowPaint);
-    
-    paint.strokeWidth = 3;
-    paint.color = color;
-    canvas.drawPath(path, paint);
-
-    // Draw shoulders (simplified)
-    final shoulderY = neckStart.dy + 20;
-    final shoulderWidth = 50.0;
-    
-    paint.strokeWidth = 2;
-    paint.color = color.withOpacity(0.4);
-    canvas.drawLine(
-      Offset(centerX - shoulderWidth, shoulderY),
-      Offset(centerX + shoulderWidth, shoulderY),
-      paint,
+    // Draw the head (circle at top)
+    final headCenter = Offset(centerX + (angle / 90.0) * 15, startY - 5);
+    canvas.drawCircle(
+      headCenter,
+      headRadius,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
     );
 
-    // Draw ribs (simplified - few ribs on each side)
-    for (int i = 0; i < 8; i++) {
-      final ribY = thoracicStart + (i * 10.0);
-      final ribWidth = 25.0 - (i * 2);
-      final ribCurve = 15.0;
+    // Draw vertebrae (curved segments along spine)
+    final int vertebraCount = 24;
+    for (int i = 0; i < vertebraCount; i++) {
+      final double t = i / (vertebraCount - 1);
+      final int pointIndex = (t * (spinePoints.length - 1)).toInt();
       
-      paint.color = color.withOpacity(0.3);
-      paint.strokeWidth = 1.5;
-      
-      // Left rib
-      final leftRibPath = Path();
-      leftRibPath.moveTo(centerX + curvature * 0.5, ribY);
-      leftRibPath.quadraticBezierTo(
-        centerX - ribWidth, ribY - ribCurve,
-        centerX - ribWidth - 5, ribY,
-      );
-      canvas.drawPath(leftRibPath, paint);
-      
-      // Right rib
-      final rightRibPath = Path();
-      rightRibPath.moveTo(centerX + curvature * 0.5, ribY);
-      rightRibPath.quadraticBezierTo(
-        centerX + ribWidth + curvature, ribY - ribCurve,
-        centerX + ribWidth + curvature + 5, ribY,
-      );
-      canvas.drawPath(rightRibPath, paint);
+      if (pointIndex < spinePoints.length - 1) {
+        final point = spinePoints[pointIndex];
+        final nextPoint = spinePoints[math.min(pointIndex + 5, spinePoints.length - 1)];
+        
+        // Calculate angle for this vertebra
+        double segmentAngle = math.atan2(
+          nextPoint.dy - point.dy,
+          nextPoint.dx - point.dx,
+        );
+        
+        // Draw curved vertebra shape
+        canvas.save();
+        canvas.translate(point.dx, point.dy);
+        canvas.rotate(segmentAngle);
+        
+        // Create curved vertebra path
+        final vertebraPath = Path();
+        final curveWidth = 12.0 - (i / vertebraCount) * 3; // Taper toward bottom
+        final curveHeight = 6.0;
+        
+        // Left side curve
+        vertebraPath.moveTo(-curveWidth, -curveHeight / 2);
+        vertebraPath.quadraticBezierTo(
+          -curveWidth * 1.3, 0,
+          -curveWidth, curveHeight / 2,
+        );
+        
+        // Bottom
+        vertebraPath.lineTo(curveWidth, curveHeight / 2);
+        
+        // Right side curve
+        vertebraPath.quadraticBezierTo(
+          curveWidth * 1.3, 0,
+          curveWidth, -curveHeight / 2,
+        );
+        
+        vertebraPath.close();
+        
+        canvas.drawPath(vertebraPath, vertebraPaint);
+        canvas.restore();
+      }
     }
 
-    // Draw pelvis (simplified)
-    final pelvisY = lumbarEnd + 10;
-    final pelvisWidth = 40.0;
+    // Draw central spine line
+    final spinePath = Path();
+    if (spinePoints.isNotEmpty) {
+      spinePath.moveTo(spinePoints.first.dx, spinePoints.first.dy);
+      
+      // Use quadratic curves for smoother appearance
+      for (int i = 1; i < spinePoints.length - 1; i += 2) {
+        final current = spinePoints[i];
+        final next = spinePoints[math.min(i + 1, spinePoints.length - 1)];
+        spinePath.quadraticBezierTo(
+          current.dx, current.dy,
+          next.dx, next.dy,
+        );
+      }
+    }
     
-    paint.strokeWidth = 3;
-    paint.color = color.withOpacity(0.5);
-    canvas.drawArc(
-      Rect.fromCenter(
-        center: Offset(centerX, pelvisY),
-        width: pelvisWidth * 2,
-        height: 40,
-      ),
-      math.pi,
-      math.pi,
-      false,
-      paint,
+    canvas.drawPath(
+      spinePath,
+      Paint()
+        ..color = color
+        ..strokeWidth = 4.0
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke,
     );
-  }
 
-  void _drawVertebra(Canvas canvas, Offset center, Color color, double size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    
-    final glowPaint = Paint()
-      ..color = color.withOpacity(0.4)
-      ..style = PaintingStyle.fill
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-
-    // Draw glow
-    canvas.drawCircle(center, size, glowPaint);
-    
-    // Draw vertebra
-    canvas.drawCircle(center, size * 0.6, paint);
-    
-    // Draw process (small protrusion)
-    paint.color = color.withOpacity(0.8);
-    canvas.drawCircle(Offset(center.dx, center.dy), size * 0.3, paint);
+    // Draw pelvis at bottom
+    if (spinePoints.isNotEmpty) {
+      final basePoint = spinePoints.last;
+      final pelvisPath = Path();
+      
+      // Curved pelvis shape
+      pelvisPath.moveTo(basePoint.dx - 30, basePoint.dy);
+      pelvisPath.quadraticBezierTo(
+        basePoint.dx - 25, basePoint.dy + 15,
+        basePoint.dx - 15, basePoint.dy + 20,
+      );
+      pelvisPath.lineTo(basePoint.dx + 15, basePoint.dy + 20);
+      pelvisPath.quadraticBezierTo(
+        basePoint.dx + 25, basePoint.dy + 15,
+        basePoint.dx + 30, basePoint.dy,
+      );
+      pelvisPath.close();
+      
+      canvas.drawPath(
+        pelvisPath,
+        Paint()
+          ..color = color.withOpacity(0.9)
+          ..style = PaintingStyle.fill,
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(SpinePainter oldDelegate) {
-    return oldDelegate.angle != angle || oldDelegate.color != color;
+  bool shouldRepaint(covariant SpinePainter oldDelegate) {
+    return oldDelegate.angle != angle ||
+           oldDelegate.color != color ||
+           oldDelegate.spineWidth != spineWidth;
   }
 }
